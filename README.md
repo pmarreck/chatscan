@@ -66,14 +66,13 @@ nix profile install github:pmarreck/chatscan
 
 ### From source
 
-Requires Zig 0.15+ and SQLite amalgamation:
+Requires Nix. The flake pins Zig and SQLite:
 
 ```bash
 git clone https://github.com/pmarreck/chatscan.git
 cd chatscan
-nix develop  # sets up all dependencies
-zig build -Doptimize=ReleaseFast
-./zig-out/bin/chatscan help
+./build
+./zig-out/package/bin/chatscan --help
 ```
 
 ## Testing
@@ -233,16 +232,24 @@ benign JSONL appends when its next record and the referenced prefix are
 unchanged.
 
 Visible-turn provenance follows each current client schema. Claude contributes
-user records and finalized assistant records. Codex contributes
-`event_msg.user_message` and `event_msg.agent_message`; parallel
-`response_item.message` records, reasoning, tools, compaction records, and
-notifications are ignored. Gemini contributes `user` and `gemini` entries from
+user records and finalized assistant records. Codex contributes legacy
+`event_msg.user_message` and `event_msg.agent_message` events as well as
+`event_msg.item_completed` events for `UserMessage` and `AgentMessage`. When
+records in a rollout share a Codex message identity, chatscan keeps the first
+visible record. Matching text and timestamps alone do not establish identity.
+Parallel `response_item.message` records, reasoning, tools, compaction records,
+and notifications are ignored. Gemini contributes `user` and `gemini` entries from
 the session's messages array. Grok indexing reconstructs visible
 `user_message_chunk` and `agent_message_chunk` ACP updates while excluding
 thoughts, tools, hooks, plugins, and hidden scrollback. Grok hits are currently
 reported as unverifiable by `recall`; chunk-aware raw references need a separate
 prefix-identity contract. Chatscan exposes chronology and freshness but does
 not infer which matching decision is final.
+
+Recall uses the source recorded during indexing, including for custom
+`--conversation-dir` roots. Run a normal Codex index pass on a database from
+an older version to recover previously skipped visible records and record
+source identity for those files. A full database rebuild is unnecessary.
 
 ### Environment overrides
 

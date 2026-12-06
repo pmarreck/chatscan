@@ -2,24 +2,8 @@ const std = @import("std");
 const config = @import("config.zig");
 const runtime = @import("runtime.zig");
 
-pub const ParsedMessage = struct {
-    role: []const u8,
-    content: []const u8,
-    timestamp: ?[]const u8 = null,
-    session_id: ?[]const u8 = null,
-    project_name: ?[]const u8 = null,
-    project_dir: ?[]const u8 = null,
-    line_number: i64 = 0,
-
-    pub fn deinit(self: *ParsedMessage, allocator: std.mem.Allocator) void {
-        allocator.free(self.role);
-        allocator.free(self.content);
-        if (self.timestamp) |t| allocator.free(t);
-        if (self.session_id) |s| allocator.free(s);
-        if (self.project_name) |p| allocator.free(p);
-        if (self.project_dir) |p| allocator.free(p);
-    }
-};
+pub const ParsedMessage = @import("parsed_message.zig").ParsedMessage;
+pub const parseCodexLine = @import("codex.zig").parseLine;
 
 /// Parse a single JSONL line and extract a message if it's a user or assistant type.
 /// Returns null for non-message types (progress, system, queue-operation, file-history-snapshot).
@@ -210,57 +194,6 @@ fn detectProjectName(allocator: std.mem.Allocator, cwd: []const u8) ![]u8 {
 fn pathExists(path: []const u8) bool {
     std.Io.Dir.cwd().access(runtime.io(), path, .{}) catch return false;
     return true;
-}
-
-/// Parse a Codex JSONL line. Codex wraps messages in event_msg payloads.
-pub fn parseCodexLine(allocator: std.mem.Allocator, line: []const u8, line_number: i64, project_dir: []const u8) !?ParsedMessage {
-    if (line.len == 0) return null;
-
-    var parsed = std.json.parseFromSlice(std.json.Value, allocator, line, .{
-        .allocate = .alloc_always,
-    }) catch return null;
-    defer parsed.deinit();
-
-    const root = parsed.value;
-    if (root != .object) return null;
-
-    // Codex has two formats:
-    // 1. {type: "event_msg", payload: {type: "user_message"|"agent_message", message: "..."}}
-    // 2. {type: "session_meta", payload: {cwd: "..."}}
-    const type_val = root.object.get("type") orelse return null;
-    if (type_val != .string) return null;
-    if (!std.mem.eql(u8, type_val.string, "event_msg")) return null;
-
-    const payload = root.object.get("payload") orelse return null;
-    if (payload != .object) return null;
-    const payload_type = payload.object.get("type") orelse return null;
-    if (payload_type != .string) return null;
-
-    var role: []const u8 = undefined;
-    if (std.mem.eql(u8, payload_type.string, "user_message")) {
-        role = "user";
-    } else if (std.mem.eql(u8, payload_type.string, "agent_message")) {
-        role = "assistant";
-    } else return null;
-
-    const msg_val = payload.object.get("message") orelse return null;
-    if (msg_val != .string or msg_val.string.len == 0) return null;
-
-    const timestamp = if (root.object.get("timestamp")) |v| blk: {
-        if (v == .string) break :blk try allocator.dupe(u8, v.string);
-        break :blk null;
-    } else null;
-    errdefer if (timestamp) |t| allocator.free(t);
-
-    return ParsedMessage{
-        .role = try allocator.dupe(u8, role),
-        .content = try allocator.dupe(u8, msg_val.string),
-        .timestamp = timestamp,
-        .session_id = null,
-        .project_name = null,
-        .project_dir = try allocator.dupe(u8, project_dir),
-        .line_number = line_number,
-    };
 }
 
 /// Parse Gemini messages from a JSON session file.

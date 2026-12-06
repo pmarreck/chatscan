@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 
-# Prove the exact package artifact installed by ./build executes on this host.
+# Prove the selected Nix package artifact executes on this host.
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-binary="${CHATSCAN_BIN:-$root/zig-out/bin/chatscan}"
+binary="${CHATSCAN_BIN:-$root/zig-out/package/bin/chatscan}"
 
 output="$("$binary" --about 2>&1)"
 status=$?

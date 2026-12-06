@@ -5,6 +5,7 @@ const embedding = @import("embedding.zig");
 const config = @import("config.zig");
 const runtime = @import("runtime.zig");
 const grok = @import("grok.zig");
+const codex = @import("codex.zig");
 
 pub const IndexStats = struct {
     files_scanned: usize = 0,
@@ -124,14 +125,25 @@ pub fn indexAllForLlm(
         const file = std.Io.Dir.cwd().openFile(runtime.io(), file_path, .{}) catch continue;
         defer file.close(runtime.io());
         const stat = file.stat(runtime.io()) catch continue;
-        const mtime: i64 = @intCast(@divFloor(stat.mtime.nanoseconds, std.time.ns_per_s));
+        const mtime: i64 = @intCast(if (llm == .codex)
+            stat.mtime.nanoseconds
+        else
+            @divFloor(stat.mtime.nanoseconds, std.time.ns_per_s));
 
         // Check if file needs indexing
         var start_line: i64 = 0;
+        const previous = indexed_map.get(file_path);
+        const refresh_codex = llm == .codex and (force or
+            (previous != null and previous.?.source == null));
         if (!force) {
-            if (indexed_map.get(file_path)) |info| {
-                if (info.mtime_ns == mtime) continue; // Unchanged
-                start_line = info.last_line;
+            if (previous) |info| {
+                if (info.source) |source| {
+                    if (source != llm) continue;
+                }
+                if (!refresh_codex) {
+                    if (info.mtime_ns == mtime and info.source != null) continue;
+                    start_line = info.last_line;
+                }
             }
         }
 
@@ -140,6 +152,23 @@ pub fn indexAllForLlm(
 
         const content = readFile(allocator, file_path) catch continue;
         defer allocator.free(content);
+
+        // A migration should not discard rows if their old source ends early.
+        if (refresh_codex and !force and previous.?.last_line > 0) {
+            const lines = std.mem.count(u8, content, "\n") +
+                @as(usize, @intFromBool(content.len > 0 and content[content.len - 1] != '\n'));
+            if (lines < previous.?.last_line) continue;
+        }
+        const atomic_file = llm == .codex;
+        if (atomic_file) try storage.beginTransaction(db);
+        var committed = false;
+        defer if (atomic_file and !committed) storage.rollbackTransaction(db);
+        if (atomic_file) {
+            var latest = try storage.getIndexedFile(db, allocator, file_path);
+            defer if (latest) |*info| info.deinit(allocator);
+            if (!sameCheckpoint(previous, latest)) continue;
+        }
+        if (refresh_codex) try storage.deleteMessagesByFile(db, file_path);
 
         var file_messages: usize = 0;
         var max_line: i64 = start_line;
@@ -187,17 +216,21 @@ pub fn indexAllForLlm(
             // JSONL format (Claude or Codex)
             var line_number: i64 = 0;
             var line_iter = std.mem.splitScalar(u8, content, '\n');
+            var seen: codex.Seen = .{};
+            defer seen.deinit(allocator);
 
             while (line_iter.next()) |line| {
                 line_number += 1;
-                if (line_number <= start_line) continue;
+                if (llm != .codex and line_number <= start_line) continue;
                 if (line.len == 0) continue;
 
                 var msg = (switch (llm) {
-                    .claude => conversation.parseLine(allocator, line, line_number, project_dir),
-                    .codex => conversation.parseCodexLine(allocator, line, line_number, project_dir),
+                    .claude => conversation.parseLine(allocator, line, line_number, project_dir) catch continue,
+                    .codex => try codex.parseVisibleLine(allocator, line, line_number, project_dir, &seen),
                     .gemini, .grok, .all => unreachable,
-                }) catch continue orelse continue;
+                }) orelse continue;
+                defer msg.deinit(allocator);
+                if (line_number <= start_line) continue;
 
                 // Insert into storage
                 const rowid = storage.insertMessage(db, .{
@@ -209,8 +242,8 @@ pub fn indexAllForLlm(
                     .session_id = msg.session_id,
                     .project_name = msg.project_name,
                     .project_dir = msg.project_dir,
-                }) catch {
-                    msg.deinit(allocator);
+                }) catch |err| {
+                    if (llm == .codex) return err;
                     continue;
                 };
 
@@ -228,19 +261,19 @@ pub fn indexAllForLlm(
                     }
                 }
 
-                msg.deinit(allocator);
                 file_messages += 1;
                 max_line = @max(max_line, line_number);
             }
         }
 
+        try storage.upsertIndexedSource(db, file_path, mtime, max_line, llm);
+        if (atomic_file) {
+            try storage.commitTransaction(db);
+            committed = true;
+        }
         if (file_messages > 0) {
-            try storage.upsertIndexedFile(db, file_path, mtime, max_line);
             stats.files_indexed += 1;
             stats.messages_indexed += file_messages;
-        } else {
-            // File scanned but no new messages — still update mtime
-            try storage.upsertIndexedFile(db, file_path, mtime, max_line);
         }
 
         // Progress
@@ -257,7 +290,9 @@ pub fn indexAllForLlm(
 
     // Detect deleted files
     for (indexed) |item| {
-        if (pathIsWithinRoot(item.file_path, conversation_dir) and !on_disk.contains(item.file_path)) {
+        if ((item.source == null or item.source == llm) and
+            pathIsWithinRoot(item.file_path, conversation_dir) and !on_disk.contains(item.file_path))
+        {
             storage.deleteMessagesByFile(db, item.file_path) catch |err| {
                 _ = stderr.print("warning: could not remove stale messages for {s}: {s}\n", .{ item.file_path, @errorName(err) }) catch {};
                 _ = stderr.flush() catch {};
@@ -281,6 +316,13 @@ pub fn indexAllForLlm(
     _ = stderr.flush() catch {};
 
     return stats;
+}
+
+fn sameCheckpoint(previous: ?storage.IndexedFile, latest: ?storage.IndexedFile) bool {
+    const old = previous orelse return latest == null;
+    const current = latest orelse return false;
+    return old.mtime_ns == current.mtime_ns and old.last_line == current.last_line and
+        old.source == current.source;
 }
 
 fn indexGrokSessions(
@@ -344,7 +386,12 @@ fn indexGrokSessions(
         const prior = indexed_map.get(session.updates_path);
         if (!force) {
             if (prior) |info| {
-                if (info.mtime_ns == checkpoint) continue;
+                if (info.source != null and info.source != .grok) continue;
+                if (info.mtime_ns == checkpoint) {
+                    if (info.source == null)
+                        try storage.upsertIndexedSource(db, session.updates_path, checkpoint, info.last_line, .grok);
+                    continue;
+                }
             }
         }
 
@@ -416,7 +463,7 @@ fn indexGrokSessions(
                 &embed_rowids,
             );
         }
-        try storage.upsertIndexedFile(db, session.updates_path, checkpoint, last_complete_line);
+        try storage.upsertIndexedSource(db, session.updates_path, checkpoint, last_complete_line, .grok);
         try storage.commitTransaction(db);
         committed = true;
 
@@ -427,7 +474,9 @@ fn indexGrokSessions(
     }
 
     for (indexed) |item| {
-        if (pathIsWithinRoot(item.file_path, sessions_root) and !on_disk.contains(item.file_path)) {
+        if ((item.source == null or item.source == .grok) and
+            pathIsWithinRoot(item.file_path, sessions_root) and !on_disk.contains(item.file_path))
+        {
             try storage.beginTransaction(db);
             var committed = false;
             defer if (!committed) storage.rollbackTransaction(db);

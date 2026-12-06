@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CLI integration tests for chatscan search behaviour.
+# CLI integration tests for chatscan search behavior.
 #
 # Exercises the real binary end-to-end against a committed conversation fixture
 # and a freshly-built index. Covers the scoping/filtering surface that unit
@@ -16,7 +16,7 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
-BIN="${CHATSCAN_BIN:-$REPO_ROOT/zig-out/bin/chatscan}"
+BIN="${CHATSCAN_BIN:-$REPO_ROOT/zig-out/package/bin/chatscan}"
 # Absolutize BIN: several tests `cd` into temp dirs, so a relative path would break.
 case "$BIN" in /*) ;; *) BIN="$(cd "$(dirname "$BIN")" && pwd -P)/$(basename "$BIN")" ;; esac
 FIX="$SCRIPT_DIR/fixtures/conversations"
@@ -224,7 +224,65 @@ cursor_rc=$?
 if [ "$cursor_rc" -ne 0 ]; then pass "malformed continuation cursor fails nonzero"; else fail "malformed continuation cursor fails nonzero"; fi
 assert_contains "$cursor_err" "InvalidCursor" "malformed cursor failure is explicit"
 
-# --- LLM source provenance tag (F: derive from file_path) --------------------
+# --- Codex visible turns and raw locators -----------------------------------
+codex_dir="$WORK/.codex/sessions"
+codex_day="$codex_dir/2026/12/01"
+mkdir -p "$codex_day" "$WORK/empty-home" || exit 1
+cp "$SCRIPT_DIR/fixtures/codex-current.jsonl" "$codex_day/rollout-current.jsonl" || exit 1
+codex_db="$WORK/codex.sqlite3"
+codex_cmd() {
+	HOME="$WORK/empty-home" XDG_CONFIG_HOME="$WORK/empty-home" "$BIN" "$@" --llm codex \
+		--conversation-dir "$codex_dir" --db "$codex_db"
+}
+codex_cmd index --embedding-url http://127.0.0.1:1 >"$WORK/codex-index.out" 2>"$WORK/codex-index.err"
+assert_eq 0 "$?" "Codex index accepts mixed rollout format"
+codex_cmd recall paperkite --project-exact /fixture/replay >"$WORK/codex-recall.json" 2>"$WORK/codex-recall.err"
+assert_eq 0 "$?" "Codex recall verifies visible turns"
+assert_eq '[[2,"user"],[3,"assistant"],[6,"user"],[7,"assistant"]]' \
+	"$(jq -c '[.results[] | [.locator.line, .role]] | sort' "$WORK/codex-recall.json")" \
+	"Codex recall keeps both current roles and repeated text with distinct IDs"
+codex_ref="$(jq -r '.results[] | select(.locator.line == 3) | .ref' "$WORK/codex-recall.json")"
+codex_cmd expand "$codex_ref" --before 8 --after 8 --max-bytes 8000 >"$WORK/codex-expand.json" 2>"$WORK/codex-expand.err"
+assert_eq 0 "$?" "Codex expands the current assistant record"
+assert_eq '[2,3,6,7]' "$(jq -c '[.messages[].line]' "$WORK/codex-expand.json")" \
+	"Codex expansion preserves raw order and excludes mirrors and internal events"
+assert_eq '["paperkite question","paperkite answer","paperkite question","paperkite legacy"]' \
+	"$(jq -c '[.messages[].chunk.text]' "$WORK/codex-expand.json")" \
+	"Codex expansion returns the visible text from each selected record"
+
+rollout="$codex_day/rollout-current.jsonl"
+printf '%s\n' \
+	'{"timestamp":"2026-12-01T10:00:06Z","type":"event_msg","payload":{"type":"user_message","client_id":"input-two","message":"paperkite question"}}' \
+	'{"timestamp":"2026-12-01T10:00:06Z","type":"event_msg","payload":{"type":"user_message","message":"paperkite question"}}' >> "$rollout"
+touch -t 202612011001 "$rollout" || exit 1
+codex_cmd index --embedding-url http://127.0.0.1:1 >"$WORK/codex-append.out" 2>"$WORK/codex-append.err"
+assert_eq 0 "$?" "Codex indexes appended records"
+assert_contains "$(<"$WORK/codex-append.out")" "(1 messages)" "Codex only indexes the new turn without a shared ID"
+codex_cmd index --embedding-url http://127.0.0.1:1 >"$WORK/codex-repeat.out" 2>"$WORK/codex-repeat.err"
+assert_contains "$(<"$WORK/codex-repeat.out")" "(0 messages)" "unchanged Codex indexing is a no-op"
+codex_cmd expand "$codex_ref" --before 8 --after 8 --max-bytes 8000 >"$WORK/codex-append.json" 2>"$WORK/codex-append-expand.err"
+assert_eq '[2,3,6,7,12]' "$(jq -c '[.messages[].line]' "$WORK/codex-append.json")" \
+	"the original reference survives an append and expansion still suppresses the mirror"
+
+codex_dir="$WORK/custom-rollouts"
+codex_day="$codex_dir/2026/12/01"
+mkdir -p "$codex_day" || exit 1
+cp "$SCRIPT_DIR/fixtures/codex-current.jsonl" "$codex_day/rollout-current.jsonl" || exit 1
+codex_db="$WORK/custom.sqlite3"
+codex_cmd index --embedding-url http://127.0.0.1:1 >"$WORK/custom-index.out" 2>"$WORK/custom-index.err"
+assert_eq 0 "$?" "Codex index accepts a custom rollout root"
+HOME="$WORK/empty-home" XDG_CONFIG_HOME="$WORK/empty-home" "$BIN" recall legacy --llm claude \
+	--db "$codex_db" --project-exact /fixture/replay >"$WORK/custom-recall.json" 2>"$WORK/custom-recall.err"
+assert_eq '["codex","assistant",7,0]' \
+	"$(jq -c '[.results[0].source,.results[0].role,.results[0].locator.line,.omissions.stale]' "$WORK/custom-recall.json")" \
+	"custom-root recall uses the indexed source to verify a legacy event"
+custom_ref="$(jq -r '.results[0].ref' "$WORK/custom-recall.json")"
+codex_cmd expand "$custom_ref" --before 0 --after 0 --max-bytes 4000 >"$WORK/custom-expand.json" 2>"$WORK/custom-expand.err"
+assert_eq '["codex",7,"paperkite legacy","current"]' \
+	"$(jq -c '[.messages[0].source,.messages[0].line,.messages[0].chunk.text,.source_status.index]' "$WORK/custom-expand.json")" \
+	"custom-root expansion carries the source and exact locator in the reference"
+
+# --- LLM source provenance tag ---------------------------------------------
 src_json="$(CHATSCAN_DB="$DB" CHATSCAN_CONVERSATION_DIR="$FIX" "$BIN" html --all --mode lexical --json 2>/dev/null | jq -r ".results[0].source")"
 assert_eq "claude" "$src_json" "json output tags each hit with source=claude (fixtures live under a claude-style path)"
 

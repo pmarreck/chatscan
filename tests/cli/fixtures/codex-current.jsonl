@@ -1,0 +1,10 @@
+{"timestamp":"2026-12-01T10:00:00Z","type":"session_meta","payload":{"id":"replay-session","cwd":"/fixture/replay"}}
+{"timestamp":"2026-12-01T10:00:01Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"user-one","client_id":"input-one","content":[{"type":"text","text":"paperkite "},{"type":"image","url":"paperkite hidden image"},{"type":"text","text":"question"}]}}}
+{"timestamp":"2026-12-01T10:00:02Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"agent-one","content":[{"type":"Text","text":"paperkite answer"}]}}}
+{"timestamp":"2026-12-01T10:00:03Z","type":"event_msg","payload":{"type":"user_message","client_id":"input-one","message":"paperkite question"}}
+{"timestamp":"2026-12-01T10:00:04Z","type":"event_msg","payload":{"type":"agent_message","moderation":{"item_id":"agent-one"},"message":"paperkite answer"}}
+{"timestamp":"2026-12-01T10:00:01Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"user-two","client_id":"input-two","content":[{"type":"text","text":"paperkite question"}]}}}
+{"timestamp":"2026-12-01T10:00:05Z","type":"event_msg","payload":{"type":"agent_message","message":"paperkite legacy"}}
+{"timestamp":"2026-12-01T10:00:05Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"Reasoning","id":"r","content":[{"type":"Text","text":"paperkite reasoning"}]}}}
+{"timestamp":"2026-12-01T10:00:05Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"paperkite internal"}]}}
+{"timestamp":"2026-12-01T10:00:05Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"c","content":[{"type":"text","text":"paperkite tool"}]}}}

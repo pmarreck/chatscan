@@ -85,12 +85,12 @@ fi
 
 if [ "$no_build" -eq 0 ]; then
 	echo "==> Building chatscan package…"
-	if ! ./build; then
+	if ! package="$(nix build .# --no-link --print-out-paths)"; then
 		echo "build failed — aborting" >&2
 		exit 1
 	fi
 	echo "==> Verifying built package artifact…"
-	if bash tests/cli/package_artifact_test.sh; then
+	if CHATSCAN_BIN="$package/bin/chatscan" bash tests/cli/package_artifact_test.sh; then
 		echo "    built package artifact: PASS"
 	else
 		echo "    built package artifact: FAIL" >&2
@@ -106,7 +106,7 @@ if [ "$rc" -ne 0 ] || [ -z "$system" ]; then
 fi
 
 echo "==> Sandboxed full suite ($system)…"
-if nix build ".#checks.${system}.test"; then
+if nix build ".#checks.${system}.test" --no-link; then
 	echo "    sandboxed full suite: PASS"
 else
 	echo "    sandboxed full suite: FAIL" >&2

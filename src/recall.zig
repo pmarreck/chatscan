@@ -1,4 +1,5 @@
 const std = @import("std");
+const codex = @import("codex.zig");
 const config = @import("config.zig");
 const conversation = @import("conversation.zig");
 const runtime = @import("runtime.zig");
@@ -316,6 +317,8 @@ fn parseSourceMessages(allocator: std.mem.Allocator, bytes: []const u8, source: 
 
     var line_number: i64 = 1;
     var start: usize = 0;
+    var seen: codex.Seen = .{};
+    defer seen.deinit(allocator);
     while (start < bytes.len) : (line_number += 1) {
         const newline = std.mem.indexOfScalarPos(u8, bytes, start, '\n');
         const raw_end = newline orelse bytes.len;
@@ -323,11 +326,12 @@ fn parseSourceMessages(allocator: std.mem.Allocator, bytes: []const u8, source: 
         const prefix_end = if (newline != null) raw_end + 1 else raw_end;
         if (end > start) {
             var parsed = (switch (source) {
-                .claude => conversation.parseLine(allocator, bytes[start..end], line_number, ""),
-                .codex => conversation.parseCodexLine(allocator, bytes[start..end], line_number, ""),
+                .claude => try conversation.parseLine(allocator, bytes[start..end], line_number, ""),
+                .codex => try codex.parseVisibleLine(allocator, bytes[start..end], line_number, "", &seen),
                 .gemini, .grok, .all => unreachable,
-            } catch null);
+            });
             if (parsed) |*message| {
+                errdefer message.deinit(allocator);
                 try output.append(allocator, .{
                     .message = message.*,
                     .prefix_bytes = prefix_end,

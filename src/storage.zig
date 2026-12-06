@@ -1,5 +1,6 @@
 const std = @import("std");
 const runtime = @import("runtime.zig");
+const LlmSource = @import("config.zig").LlmSource;
 
 const c = @cImport({
     @cDefine("SQLITE_VEC_STATIC", "1");
@@ -9,7 +10,7 @@ const c = @cImport({
 
 pub const sqlite = c;
 pub const Db = *c.sqlite3;
-const current_schema_version = 1;
+const current_schema_version = 2;
 
 pub const Schema = struct {
     embedding_dim: usize,
@@ -33,6 +34,7 @@ pub const IndexedFile = struct {
     file_path: []const u8,
     mtime_ns: i64,
     last_line: i64,
+    source: ?LlmSource = null,
 
     pub fn deinit(self: *IndexedFile, allocator: std.mem.Allocator) void {
         allocator.free(self.file_path);
@@ -121,9 +123,11 @@ pub fn initSchema(allocator: std.mem.Allocator, db: Db, schema: Schema) !InitSch
         \\CREATE TABLE IF NOT EXISTS indexed_files (
         \\    file_path TEXT PRIMARY KEY,
         \\    mtime_ns INTEGER NOT NULL,
-        \\    last_line INTEGER NOT NULL DEFAULT 0
+        \\    last_line INTEGER NOT NULL DEFAULT 0,
+        \\    source TEXT
         \\)
     );
+    try migrateIndexedSource(db);
 
     try exec(db,
         \\CREATE TABLE IF NOT EXISTS messages (
@@ -171,6 +175,50 @@ pub fn initSchema(allocator: std.mem.Allocator, db: Db, schema: Schema) !InitSch
     try upsertMeta(db, "embedding_dim", dim_str);
 
     return result;
+}
+
+fn migrateIndexedSource(db: Db) !void {
+    const sql = "SELECT name FROM pragma_table_info('indexed_files') WHERE name = 'source'";
+    if (try hasRow(db, sql)) return;
+    try beginTransaction(db);
+    errdefer rollbackTransaction(db);
+    // Another writer may have migrated after the first check.
+    if (!try hasRow(db, sql)) try exec(db, "ALTER TABLE indexed_files ADD COLUMN source TEXT");
+    try commitTransaction(db);
+}
+
+fn hasRow(db: Db, sql: [*:0]const u8) !bool {
+    var stmt: ?*c.sqlite3_stmt = null;
+    if (c.sqlite3_prepare_v2(db, sql, -1, &stmt, null) != c.SQLITE_OK) return error.PrepareFailed;
+    defer _ = c.sqlite3_finalize(stmt);
+    return switch (c.sqlite3_step(stmt.?)) {
+        c.SQLITE_ROW => true,
+        c.SQLITE_DONE => false,
+        else => error.QueryFailed,
+    };
+}
+
+test "existing indexed file rows survive additive source migration" {
+    const allocator = std.testing.allocator;
+    const db = try openMemoryWithVec(allocator);
+    defer close(db);
+    try exec(db, "CREATE TABLE indexed_files(file_path TEXT PRIMARY KEY, mtime_ns INTEGER, last_line INTEGER)");
+    try exec(db, "INSERT INTO indexed_files VALUES ('legacy.jsonl', 17, 3)");
+
+    var schema = try initSchema(allocator, db, .{ .embedding_dim = 4 });
+    defer schema.deinit(allocator);
+    var legacy = (try getIndexedFile(db, allocator, "legacy.jsonl")).?;
+    defer legacy.deinit(allocator);
+    try std.testing.expectEqual(@as(i64, 17), legacy.mtime_ns);
+    try std.testing.expectEqual(@as(i64, 3), legacy.last_line);
+    try std.testing.expectEqual(@as(?LlmSource, null), legacy.source);
+
+    try upsertIndexedSource(db, "legacy.jsonl", 18, 5, .codex);
+    try migrateIndexedSource(db);
+    var migrated = (try getIndexedFile(db, allocator, "legacy.jsonl")).?;
+    defer migrated.deinit(allocator);
+    try std.testing.expectEqual(@as(?LlmSource, .codex), migrated.source);
+    try std.testing.expectEqual(@as(i64, 5), migrated.last_line);
 }
 
 pub fn insertMessage(db: Db, msg: Message) !i64 {
@@ -242,10 +290,14 @@ pub fn insertEmbedding(db: Db, allocator: std.mem.Allocator, rowid: i64, vector:
 }
 
 pub fn upsertIndexedFile(db: Db, file_path: []const u8, mtime_ns: i64, last_line: i64) !void {
+    return upsertIndexedSource(db, file_path, mtime_ns, last_line, null);
+}
+
+pub fn upsertIndexedSource(db: Db, file_path: []const u8, mtime_ns: i64, last_line: i64, source: ?LlmSource) !void {
     const sql =
-        \\INSERT INTO indexed_files (file_path, mtime_ns, last_line)
-        \\VALUES (?1, ?2, ?3)
-        \\ON CONFLICT(file_path) DO UPDATE SET mtime_ns=?2, last_line=?3
+        \\INSERT INTO indexed_files (file_path, mtime_ns, last_line, source)
+        \\VALUES (?1, ?2, ?3, ?4)
+        \\ON CONFLICT(file_path) DO UPDATE SET mtime_ns=?2, last_line=?3, source=?4
     ;
     var stmt: ?*c.sqlite3_stmt = null;
     if (c.sqlite3_prepare_v2(db, sql, -1, &stmt, null) != c.SQLITE_OK) {
@@ -258,6 +310,7 @@ pub fn upsertIndexedFile(db: Db, file_path: []const u8, mtime_ns: i64, last_line
     bindText(s, 1, file_path);
     bindInt(s, 2, mtime_ns);
     bindInt(s, 3, last_line);
+    if (source) |value| bindText(s, 4, value.label());
 
     if (c.sqlite3_step(s) != c.SQLITE_DONE) {
         logSqliteError(db, "step upsertIndexedFile");
@@ -266,7 +319,7 @@ pub fn upsertIndexedFile(db: Db, file_path: []const u8, mtime_ns: i64, last_line
 }
 
 pub fn getIndexedFile(db: Db, allocator: std.mem.Allocator, file_path: []const u8) !?IndexedFile {
-    const sql = "SELECT file_path, mtime_ns, last_line FROM indexed_files WHERE file_path = ?1";
+    const sql = "SELECT file_path, mtime_ns, last_line, source FROM indexed_files WHERE file_path = ?1";
     var stmt: ?*c.sqlite3_stmt = null;
     if (c.sqlite3_prepare_v2(db, sql, -1, &stmt, null) != c.SQLITE_OK) return null;
     defer _ = c.sqlite3_finalize(stmt);
@@ -280,11 +333,12 @@ pub fn getIndexedFile(db: Db, allocator: std.mem.Allocator, file_path: []const u
         .file_path = try allocator.dupe(u8, columnText(s, 0)),
         .mtime_ns = c.sqlite3_column_int64(s, 1),
         .last_line = c.sqlite3_column_int64(s, 2),
+        .source = LlmSource.parse(columnText(s, 3)) catch null,
     };
 }
 
 pub fn getAllIndexedFiles(db: Db, allocator: std.mem.Allocator) ![]IndexedFile {
-    const sql = "SELECT file_path, mtime_ns, last_line FROM indexed_files";
+    const sql = "SELECT file_path, mtime_ns, last_line, source FROM indexed_files";
     var stmt: ?*c.sqlite3_stmt = null;
     if (c.sqlite3_prepare_v2(db, sql, -1, &stmt, null) != c.SQLITE_OK) {
         return allocator.alloc(IndexedFile, 0);
@@ -303,6 +357,7 @@ pub fn getAllIndexedFiles(db: Db, allocator: std.mem.Allocator) ![]IndexedFile {
             .file_path = try allocator.dupe(u8, columnText(s, 0)),
             .mtime_ns = c.sqlite3_column_int64(s, 1),
             .last_line = c.sqlite3_column_int64(s, 2),
+            .source = LlmSource.parse(columnText(s, 3)) catch null,
         });
     }
 

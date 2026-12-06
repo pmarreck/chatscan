@@ -1,29 +1,10 @@
 #!/usr/bin/env bash
-set -uo pipefail
-set -E
-
-trap 'echo "ERR at ${BASH_SOURCE[0]}:${LINENO}: $BASH_COMMAND" >&2' ERR
-
-run() {
-  "$@" || {
-    echo "FAILED: $*" >&2
-    exit 1
-  }
-}
-
-optimize="ReleaseFast"
-if [[ "${1:-}" == "debug" ]]; then
-  optimize="Debug"
-  shift
+set -u
+cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
+if [ "$#" -ne 0 ]; then
+	printf '%s\n' 'Usage: ./build (build the default Nix package)' >&2
+	exit 2
 fi
 
-if [[ "$optimize" != "ReleaseFast" ]]; then
-  # Non-release builds use zig directly (local dev, no need for Nix reproducibility)
-  run zig build "-Doptimize=$optimize" "$@"
-elif command -v nix >/dev/null 2>&1; then
-  run nix build "$@"
-  mkdir -p zig-out/bin
-  run install -m755 result/bin/* zig-out/bin/
-else
-  run zig build "-Doptimize=$optimize" "$@"
-fi
+mkdir -p zig-out || exit 1
+exec nix build .# --out-link zig-out/package

@@ -54,6 +54,11 @@ for entrypoint in "${top_entrypoints[@]}"; do
 		"top-level entrypoint $(basename "$entrypoint") must not run native Zig through nix develop"
 done
 
+assert_contains "$root/build" 'nix build' 'package wrapper must use Nix'
+assert_not_contains "$root/build" 'zig build' 'package wrapper must never fall back to direct Zig'
+assert_not_contains "$root/build" 'install -m' 'package wrapper must consume the Nix output in place'
+assert_not_contains "$root/test" 'if ! ./build' 'tests must not publish a package into the developer checkout'
+
 # The Nix interpolation syntax is intentionally matched literally.
 # shellcheck disable=SC2016
 assert_contains "$root/test" \

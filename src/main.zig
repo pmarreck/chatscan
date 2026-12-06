@@ -449,6 +449,7 @@ pub fn main(init: std.process.Init) !void {
 }
 
 const RecallCandidate = struct {
+    source: config.LlmSource,
     result_index: usize,
     verification: recall.RawVerification,
     reference: []u8,
@@ -518,7 +519,10 @@ fn handleRecall(
     var omitted_stale: usize = 0;
     var omitted_unverifiable: usize = 0;
     for (sr.results, 0..) |result, index| {
-        const source = config.LlmSource.fromPath(result.message.file_path);
+        var indexed = try storage.getIndexedFile(db, allocator, result.message.file_path);
+        defer if (indexed) |*item| item.deinit(allocator);
+        const source = (if (indexed) |item| item.source else null) orelse
+            config.LlmSource.fromPath(result.message.file_path);
         if (!recall.supportsRawVerification(source)) {
             omitted_unverifiable += 1;
             continue;
@@ -578,6 +582,7 @@ fn handleRecall(
             continue;
         };
         candidates.append(allocator, .{
+            .source = source,
             .result_index = index,
             .verification = verification,
             .reference = reference,
@@ -599,7 +604,7 @@ fn handleRecall(
             .role = verification.message.role,
             .content = verification.message.content,
             .timestamp = verification.message.timestamp,
-            .source = config.LlmSource.fromPath(result.message.file_path).label(),
+            .source = candidate.source.label(),
             .session_id = verification.source_session_id orelse verification.message.session_id,
             .project = verification.canonical_project orelse verification.message.project_name,
             .file_path = result.message.file_path,
@@ -644,7 +649,10 @@ fn indexFreshness(allocator: std.mem.Allocator, db: storage.Db, path: []const u8
     const file = std.Io.Dir.cwd().openFile(runtime.io(), path, .{}) catch return "missing";
     defer file.close(runtime.io());
     const stat = file.stat(runtime.io()) catch return "unknown";
-    const current_mtime: i64 = @intCast(@divFloor(stat.mtime.nanoseconds, std.time.ns_per_s));
+    const current_mtime: i64 = @intCast(if (stored.source == .codex)
+        stat.mtime.nanoseconds
+    else
+        @divFloor(stat.mtime.nanoseconds, std.time.ns_per_s));
     return if (stored.mtime_ns == current_mtime) "current" else "mtime-mismatch";
 }
 
