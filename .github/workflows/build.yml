@@ -38,7 +38,7 @@ jobs:
             ext: ""
             artifact: chatscan-linux-arm64.tar.gz
             pkgdir: chatscan-linux-arm64
-          - os: macos-14
+          - os: macos-15
             target: aarch64-macos
             archive: tar
             ext: ""
