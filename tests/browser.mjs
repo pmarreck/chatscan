@@ -35,6 +35,26 @@ try{
  }
  await dom('Page.enable')
  await dom('Runtime.enable')
+ // Step ghostty-web 0.4's blink interval without racing the animation frames.
+ await dom('Page.addScriptToEvaluateOnNewDocument',{source:`
+  const intervals=new Set(), set=window.setInterval, clear=window.clearInterval
+  window.setInterval=(fn,ms,...args)=>{
+   if(ms!==530) return set(fn,ms,...args)
+   intervals.add(fn)
+   return fn
+  }
+  window.clearInterval=id=>{if(!intervals.delete(id)) clear(id)}
+  async function block(tick=false){
+   if(tick) intervals.forEach(fn=>fn())
+   await new Promise(requestAnimationFrame)
+   // The empty prompt ends at column 8, row 4. Its text is also yellow.
+   const canvas=document.querySelector('#tty canvas')
+   const w=canvas.width/Math.max(18,Math.floor(canvas.parentElement.clientWidth/10))
+   const h=canvas.height/6
+   const data=canvas.getContext('2d').getImageData(7*w,3*h,w,h).data
+   return data.every((value,i)=>value===[255,198,0,255][i%4])
+  }
+ `})
  const base=process.argv[2] || pathToFileURL(path.resolve('zig-out/pages/README.html')).href
  for (const [width,height,mode] of [[1360,960,'live'],[390,844,'live'],[320,720,'fallback'],[375,800,'noscript']]){
   await dom('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500})
@@ -61,6 +81,26 @@ try{
   }
   assert.ok(await js('!!document.querySelector("#tty canvas")'))
   assert.equal(await js('q("#tty").contains(document.activeElement)'),width>820)
+  const transparent='rgba(0, 0, 0, 0)'
+  await js('const tty=q("#tty"), keyboard=tty.querySelector("textarea"), words=q("#words")')
+  assert.notEqual(await js('getComputedStyle(words).caretColor'),transparent)
+  const frames=()=>js('(async()=>[await block(),await block(true),await block(true)])()')
+  const blinking=[true,false,true], steady=[true,true,true]
+  assert.deepEqual({
+   carets:await js('[tty,keyboard].map(e=>getComputedStyle(e).caretColor)'),
+   outline:await js('getComputedStyle(tty).outlineStyle'),
+   frames:await frames()
+  },{carets:[transparent,transparent],outline:width>820?'solid':'none',frames:width>820?blinking:steady},'initial cursor')
+  if(width>820){
+   await js('keyboard.focus()')
+   assert.ok(await js('document.activeElement===keyboard && getComputedStyle(tty).outlineStyle!=="none"'))
+   assert.deepEqual(await frames(),blinking,'keyboard focus')
+   assert.equal(await js('block(true)'),false)
+   await js('words.focus()')
+   assert.deepEqual(await frames(),steady,'blur during hidden phase')
+   await js('tty.focus()')
+   assert.deepEqual(await frames(),blinking,'refocus')
+  }
   assert.ok(await js('!localStorage.length && !sessionStorage.length'))
   assert.equal(await js('document.querySelector("[data-query=retry]").click();q("#position").textContent'),'1 / 2')
   assert.equal(await js('q("#next").click();q("#position").textContent'),'2 / 2')
@@ -72,6 +112,7 @@ try{
    await dom('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]})
    await dom('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
    assert.ok(await js('q("#tty").contains(document.activeElement)'))
+   assert.deepEqual(await frames(),blinking,'touch focus')
   }
   for (const key of [...'cache','Enter']){
    await dom('Input.dispatchKeyEvent',{type:'keyDown',key,text:key==='Enter'?'\r':key,code:key==='Enter'?'Enter':'Key'+key.toUpperCase()})
@@ -87,6 +128,12 @@ try{
   assert.equal(await js('location.hash'),'')
   await js('new Promise(resolve=>{onhashchange=()=>resolve(true);history.forward()})')
   assert.equal(await js('location.hash'),'#install')
+  const reloaded=new Promise(resolve=>{loaded=resolve})
+  await dom('Page.reload')
+  await reloaded
+  await js('window.runtime')
+  assert.equal(await js('q("#tty").contains(document.activeElement)'),false)
+  assert.deepEqual(await frames(),steady,'fragment load')
   console.log('Passed',width)
  }
 }finally{await send('Browser.close')}

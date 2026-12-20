@@ -4,6 +4,7 @@ Open work is ordered below. Completed history is in [docs/PLAN_LOG.md](docs/PLAN
 
 ## Active
 
+- [x] Show only the Ghostty block in the interactive README and blink it only while focused (impact: 1, exposure: 10, upfront: 2, carrying: 1, id: 01a294844d5e7941abdf8f2957a38d37, done: 2026-12-20T13:30:26.587529236-05:00)
 - [x] Recover visible Codex turns in recall and expansion with identity-based deduplication (id: 01a24d0ae24b7164ac1d797ccd0a3ac8, done: 2026-12-06T15:39:04.267946931-05:00)
 - [x] Persist indexed source identity so recall verifies conversations under custom roots (id: 01a24d0ae28777cfbecfd8be786fa235, done: 2026-12-06T15:39:04.343098428-05:00)
 - [x] Can existing interfaces support bounded human-attention counts? Answer: Search and expansion sample visible turns; complete enumeration and human attribution require a read-only export. (id: 01a24d0ae2c7714bb8d72fab7576450b, done: 2026-12-06T15:37:27.366571416-05:00)

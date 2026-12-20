@@ -11,6 +11,16 @@ async function connect(host, submit) {
   // Suppress both calls at the source; blurring after open loses the race.
   term.focus = () => {}
   try { term.open(host) } finally { delete term.focus }
+  host.style.removeProperty('outline') // Let :focus-within override Ghostty's inline reset.
+  // Ghostty can focus its editable host or the keyboard textarea inside it.
+  const syncCursor = () => {
+    term.options.cursorBlink = document.hasFocus() && host.matches(':focus-within')
+  }
+  host.addEventListener('focusin',syncCursor)
+  host.addEventListener('focusout',syncCursor)
+  window.addEventListener('focus',syncCursor)
+  window.addEventListener('blur',syncCursor)
+  syncCursor()
   const fit = () => term.resize(Math.max(18,Math.floor(host.clientWidth/10)),6)
   fit()
   new ResizeObserver(fit).observe(host)
