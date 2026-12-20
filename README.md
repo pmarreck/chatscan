@@ -11,6 +11,8 @@ $ chatscan recall idempotency --session orbit | jq -r '.results[] | "\(.session_
 orbit:5 user: Use one idempotency key per order, not per attempt.
 ```
 
+[Search the Orbit conversation in your browser](https://pmarreck.github.io/chatscan/README.html) · Fictional data only. No installation or sign-in.
+
 ## Quick start
 
 ```bash

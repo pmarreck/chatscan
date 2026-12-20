@@ -8,8 +8,8 @@ Open work is ordered below. Completed history is in [docs/PLAN_LOG.md](docs/PLAN
 - [x] Persist indexed source identity so recall verifies conversations under custom roots (id: 01a24d0ae28777cfbecfd8be786fa235, done: 2026-12-06T15:39:04.343098428-05:00)
 - [x] Can existing interfaces support bounded human-attention counts? Answer: Search and expansion sample visible turns; complete enumeration and human attribution require a read-only export. (id: 01a24d0ae2c7714bb8d72fab7576450b, done: 2026-12-06T15:37:27.366571416-05:00)
 - [x] Build and test the Nix package in place without copying the executable out of the store (id: 01a24d1866cc733e85c9998b5b614bec, done: 2026-12-06T15:44:34.164387672-05:00)
-- [x] Review existing data contracts and document compatibility and privacy boundaries (impact: 5, exposure: 5, upfront: 2, carrying: 1, id: 01a293cc742071a79ecb91588286f800, done: 2026-12-20T09:14:48.235161954-05:00)
-- [ ] Publish a searchable synthetic transcript and verify the interactive README on Pages (impact: 5, exposure: 10, upfront: 5, carrying: 2, id: 01a293cc9f4876f1a317fb1e2e08a333)
+- [x] Review existing data contracts and document compatibility and privacy boundaries (impact: 5, exposure: 5, upfront: 2, carrying: 1, id: 01a293cc742071a79ecb91588286f800, done: 2026-12-20T09:14:48.235161954-05:00, commit: 6a18734)
+- [x] Publish a searchable synthetic transcript and verify the interactive README on Pages (impact: 5, exposure: 10, upfront: 5, carrying: 2, id: 01a293cc9f4876f1a317fb1e2e08a333, commit: 6a18734, done: 2026-12-20T09:42:33.475637918-05:00)
 
 ## Deferred
 
