@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src data:; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; base-uri 'none'; form-action 'none'">
+<title>chatscan · Find the decision in your chat history</title>
+<meta name="description" content="@@DESCRIPTION@@">
+<link rel="canonical" href="https://pmarreck.github.io/chatscan/README.html">
+<link rel="icon" href="icon.png" sizes="32x32">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,@@MARK@@">
+<link rel="apple-touch-icon" href="touch.png">
+<meta property="og:title" content="chatscan · Search coding conversations">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://pmarreck.github.io/chatscan/README.html">
+<meta property="og:description" content="@@DESCRIPTION@@">
+<meta property="og:image" content="https://pmarreck.github.io/chatscan/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="chatscan: Find the decision. Read the original chat.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="chatscan · Search coding conversations">
+<meta name="twitter:description" content="@@DESCRIPTION@@">
+<meta name="twitter:image" content="https://pmarreck.github.io/chatscan/card.png">
+<meta name="twitter:image:alt" content="chatscan: Find the decision. Read the original chat.">
+<script id="frontmatter" type="application/json">@@META@@</script>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:#f7f6ee;color:#102f47;margin:auto;max-width:1160px;padding:0 4vw;font:17px/1.5 system-ui,sans-serif}
+header,footer,.row,nav,.controls,form{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header,footer{padding:20px 0;border-bottom:1px solid #a4b6bc}
+header,footer,button,input,pre,code,.label,li b,#location,#error{font-family:"Berkeley Mono",ui-monospace,monospace}
+header,footer,.label,li b,#location{font-size:13px}
+header b{font-size:18px;letter-spacing:-.04em}
+header img{vertical-align:middle}
+a{color:inherit;text-underline-offset:4px}
+h1{font-size:clamp(40px,6vw,76px);letter-spacing:-.065em;line-height:1.06;margin:32px 0 14px}
+h1 span{color:#126b5d}
+h2{font-size:26px;letter-spacing:-.04em;line-height:1.2;margin:14px 0}
+p{margin:8px 0 18px;max-width:80ch}
+#demo{display:grid;grid-template-columns:1fr 1fr;background:#193549;color:#fff;border-radius:18px;overflow:hidden}
+section{min-width:0;padding:clamp(18px,2.5vw,32px)}
+#thread{color:#10334b;background:#dcece7}
+.label,li b{letter-spacing:.06em;font-weight:bold;text-transform:uppercase}
+.label{color:#b5f7ca}
+#thread .label,li b{color:#126054}
+.controls{justify-content:start}
+button,input{font-size:14px;border-radius:7px;color:inherit;background:transparent;padding:8px 12px;min-height:40px;border:1px solid #849eac}
+button,summary{cursor:pointer}
+button:hover,button[aria-pressed=true],form button{color:#102f47;background:#b5f7ca}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible,#tty:focus-within{outline:3px solid #e58b29;outline-offset:3px}
+input{width:0;min-width:100px;flex:1;background:#102f47;font-size:16px}
+form{margin:14px 0}
+small,#error{font-size:14px;color:#d2e4ee}
+#error{color:#ffdb7b}
+#tty{margin-top:12px;overflow:hidden}
+#terminal{margin-top:20px;border-top:1px solid #56788c;padding-top:12px}
+ol{padding:0;list-style:none}
+li{padding:8px 14px;border-left:3px solid #acccc4}
+li b{display:block;font-size:12px;margin-bottom:4px}
+li.hit{border-color:#167966;background:#fffef8;border-radius:0 8px 8px 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;background:#e9ece7;padding:16px;border-radius:10px}
+details{margin:20px 0}
+footer{border:0;border-top:1px solid #a4b6bc}
+@media(max-width:819px){#demo{grid-template-columns:1fr}h1{margin-top:22px}body{font-size:16px}header{padding:14px 0}button{padding:6px 9px}#terminal{margin-top:10px}}
+</style>
+</head>
+<body>
+<header><b><img src="data:image/svg+xml,@@MARK@@" alt="" width="28" height="28"> chatscan</b>
+<nav><a href="#install">Install</a><a href="https://github.com/pmarreck/chatscan">GitHub ↗</a></nav></header>
+<main>
+<h1>Find the decision.<br><span>Read the original chat.</span></h1>
+<p>@@LEAD@@</p>
+<div id="demo">
+<section>
+<div class="row"><span class="label">01 / Search</span><small id="state">Static example</small></div>
+<h2>Why did we change retries?</h2>
+<div id="controls" hidden>
+<form autocomplete="off"><input id="words" aria-label="Search Orbit" maxlength="48" required spellcheck="false" autocapitalize="off"><button>Search</button></form>
+<div class="controls"><button data-query="idempotency">idempotency</button><button data-query="retry">retry</button><button data-query="cache">cache</button><button id="reset">Reset</button></div>
+<div id="error" role="alert"></div>
+<div id="terminal"><small id="prompt" hidden>At <b>find &gt;</b> type words and press Enter. No shell.</small>
+<div id="tty" hidden></div></div>
+</div>
+<small>One fictional Codex session. Queries stay on this device.</small>
+</section>
+<section id="thread" aria-live="polite">
+<div class="row"><span class="label">02 / Orbit</span><span id="position">1 / 1</span></div>
+<h2>Surrounding turns</h2>
+<code id="location">rollout-orbit.jsonl:@@LINE@@</code>
+<ol id="context">@@INITIAL@@</ol>
+<div id="actions" class="row" hidden><button id="more">More context</button><button id="next">Next match →</button></div>
+</section>
+</div>
+<h2 id="example">From the command line</h2>
+<pre><code>@@EXAMPLE@@</code></pre>
+<p>The number after the colon is the raw line. Line 4 is an internal message, so the visible conversation jumps from 3 to 5. <a href="https://github.com/pmarreck/chatscan/blob/yolo/site/rollout-orbit.jsonl">Inspect the fixture</a>.</p>
+<h2 id="install">Try your own project with Nix</h2>
+<pre><code>@@QUICK@@</code></pre>
+<p>Keep your index private. Check <code>chatscan config</code> before indexing: a configured embedding server can receive conversation text.</p>
+<details><summary>How the demo works and licenses</summary>
+<p>The build runs chatscan index, recall and expand on the sample. The browser searches only those visible turns with SQLite FTS5 in memory. It tries all words together, then any word, then a substring. Use up to 48 English letters, digits or spaces. Ghostty renders the prompt. The browser does not run the full CLI, check raw references or compute embeddings.</p>
+<pre>@@LICENSE@@</pre></details>
+</main>
+<footer><span>@@VERSION@@ · MIT</span><a href="https://github.com/pmarreck/chatscan/blob/yolo/docs/reference.md">Command reference ↗</a></footer>
+<script id="turns" type="application/json">@@DATA@@</script>
+<script id="wasm" type="application/octet-stream">@@WASM@@</script>
+<script>@@SQLITE@@</script>
+<script>@@GHOSTTY@@</script>
+<script>
+@@SEARCH@@
+@@TERMINAL@@
+@@APP@@
+</script>
+</body></html>

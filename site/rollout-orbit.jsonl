@@ -1,0 +1,9 @@
+{"timestamp":"2026-05-08T09:00:00Z","type":"session_meta","payload":{"id":"orbit","cwd":"/demo/orbit"}}
+{"timestamp":"2026-05-08T09:02:00Z","type":"event_msg","payload":{"type":"user_message","message":"Mira saw duplicate orders after a timeout. Why?"}}
+{"timestamp":"2026-05-08T09:03:00Z","type":"event_msg","payload":{"type":"agent_message","message":"We retry the payment even when the first request succeeded."}}
+{"timestamp":"2026-05-08T09:04:00Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"internal mirror"}]}}
+{"timestamp":"2026-05-08T09:05:00Z","type":"event_msg","payload":{"type":"user_message","message":"Use one idempotency key per order, not per attempt."}}
+{"timestamp":"2026-05-08T09:06:00Z","type":"event_msg","payload":{"type":"agent_message","message":"Done. A retry now returns the original receipt."}}
+{"timestamp":"2026-05-08T09:08:00Z","type":"event_msg","payload":{"type":"user_message","message":"Can we cache the receipt in the browser?"}}
+{"timestamp":"2026-05-08T09:09:00Z","type":"event_msg","payload":{"type":"agent_message","message":"Keep it on the server so a second tab sees the same order."}}
+{"timestamp":"2026-05-08T09:10:00Z","type":"event_msg","payload":{"type":"user_message","message":"Add a two-tab test before we ship."}}

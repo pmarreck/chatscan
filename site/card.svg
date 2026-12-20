@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" font-family="DejaVu Sans" font-weight="bold">
+<rect width="1200" height="630" fill="#102f47"/>
+<path d="M110 104h100v70h-55l-28 24v-24h-17Z" fill="#b5f7ca"/>
+<path d="M130 128h60m-60 22h36" stroke="#102f47" stroke-width="10"/>
+<text x="245" y="165" font-size="74" fill="white">chatscan</text>
+<text x="104" y="338" font-size="70" fill="#b5f7ca">Find the decision.</text>
+<text x="104" y="433" font-size="70" fill="white">Read the original chat.</text>
+<text x="109" y="532" font-size="33" fill="#c4d9e7">Claude Code  /  Codex  /  Gemini CLI  /  Grok Build</text>
+</svg>

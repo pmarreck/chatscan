@@ -66,8 +66,10 @@ assert_contains "$root/test" \
 	'ordinary full suite must execute the sandboxed Nix check'
 
 assert_contains "$root/flake.nix" \
-	'checks.test = pkgs.stdenv.mkDerivation' \
+	'checks.native = pkgs.stdenv.mkDerivation' \
 	'flake must expose a real checks.<system>.test derivation'
+assert_contains "$root/flake.nix" 'nativeSuite = self.checks.${system}.native;' 'full check must require the native suite'
+assert_contains "$root/flake.nix" 'pages = self.packages.${system}.pages;' 'full check must require the tested Pages package'
 assert_contains "$root/flake.nix" \
 	'CHATSCAN_IN_NIX_CHECK=1 bash ./test' \
 	'Nix test check must execute the top-level full-suite entrypoint'

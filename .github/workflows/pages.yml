@@ -1,0 +1,49 @@
+name: Interactive README
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [yolo]
+    paths:
+      - README.md
+      - site/**
+      - tests/readme.mjs
+      - src/**
+      - build.zig*
+      - flake.*
+      - LICENSE
+      - .github/workflows/pages.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chatscan-pages
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: ./scripts/ci-setup-nix
+      - run: nix build .#pages -o pages-out
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: pages-out/
+  publish:
+    if: github.ref == 'refs/heads/yolo'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deployment
