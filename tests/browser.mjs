@@ -135,5 +135,23 @@ try{
   assert.equal(await js('q("#tty").contains(document.activeElement)'),false)
   assert.deepEqual(await frames(),steady,'fragment load')
   console.log('Passed',width)
+  if(width===1360){
+   // Capture Ghostty's own selection without touching the system clipboard.
+   await dom('Emulation.setDeviceMetricsOverride',{width,height:860,deviceScaleFactor:1,mobile:false})
+   const [x,y,start]=await js(`(()=>{
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}})
+    const canvas=q("#tty canvas")
+    canvas.scrollIntoView({block:"start"})
+    const rect=canvas.getBoundingClientRect()
+    return [rect.left+3,rect.top+7,scrollY]
+   })()`)
+   assert.ok(start>0)
+   const scroll=[]
+   for(const [type,dx] of [['mousePressed',0],['mouseMoved',55],['mouseReleased',55]]){
+    await dom('Input.dispatchMouseEvent',{type,x:x+dx,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1})
+    scroll.push(await js('scrollY'))
+   }
+   assert.deepEqual({scroll,copied:await js('window.copied')},{scroll:[start,start,start],copied:'find >'},'scrolled drag')
+  }
  }
 }finally{await send('Browser.close')}

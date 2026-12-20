@@ -55,7 +55,8 @@ input{width:0;min-width:100px;flex:1;background:#102f47;font-size:16px}
 form{margin:14px 0}
 small,#error{font-size:14px;color:#d2e4ee}
 #error{color:#ffdb7b}
-#tty{margin-top:12px;overflow:hidden}
+/* Keep Ghostty's absolute keyboard input inside the prompt when a drag focuses it. */
+#tty{position:relative;margin-top:12px;overflow:hidden}
 #tty,#tty textarea{caret-color:transparent}
 #terminal{margin-top:20px;border-top:1px solid #56788c;padding-top:12px}
 ol{padding:0;list-style:none}

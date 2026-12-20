@@ -55,3 +55,4 @@ for (const [target,event,focused,within] of [
   assert.equal(options.cursorBlink,focused && within,event)
 }
 assert.ok(/#tty\s*,\s*#tty textarea\s*\{\s*caret-color:\s*transparent\s*;?\s*\}/.test(page),'terminal-only caret rule')
+assert.ok(/#tty\s*\{[^}]*position:\s*relative\b/.test(page),'anchor the keyboard input to the terminal')
